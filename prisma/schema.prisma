@@ -1,0 +1,170 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  ADMIN
+  COMMON
+}
+
+enum UserStatus {
+  ACTIVE
+  INACTIVE
+}
+
+model User {
+  id                String     @id @default(uuid())
+  name              String
+  role              UserRole
+  status            UserStatus
+  email             String?    @unique
+  password          String?
+  temporaryPassword String?    @map("temporary_password")
+
+  pedagogue Pedagogue?
+  teacher   Teacher?
+  student   Student?
+
+  occurrenceHistories    OccurrenceHistory[]
+  participatedOccurences OccurrenceAttendees[]
+
+  @@map("users")
+}
+
+model Pedagogue {
+  userId String @map("user_id")
+
+  user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  occurrences Occurrence[]
+
+  @@unique([userId])
+  @@index([userId])
+  @@map("pedagogues")
+}
+
+enum GroupShift {
+  MORNING
+  AFTERNOON
+  NIGHT
+}
+
+model Group {
+  id        String     @id @default(uuid())
+  teacherId String     @map("teacher_id")
+  name      String
+  shift     GroupShift
+
+  teacher  Teacher   @relation(fields: [teacherId], references: [userId])
+  students Student[]
+
+  @@map("groups")
+}
+
+enum OccurrenceType {
+  DISCIPLINE
+  ABSENCES
+  TARDINESS
+  UNIFORM
+}
+
+model Occurrence {
+  id          String         @id @default(uuid())
+  teacherId   String         @map("teacher_id")
+  authorId    String         @map("author_id")
+  title       String
+  description String
+  type        OccurrenceType
+  createdAt   DateTime       @default(now()) @map("created_at")
+
+  author  Pedagogue @relation(fields: [authorId], references: [userId])
+  teacher Teacher   @relation(fields: [teacherId], references: [userId])
+
+  occurrenceHistories OccurrenceHistory[]
+  attachments         Attachment[]
+  students            OccurrenceStudents[]
+  attendees           OccurrenceAttendees[]
+
+  @@index([teacherId])
+  @@index([authorId])
+  @@map("occurrences")
+}
+
+model OccurrenceStudents {
+  occurrence   Occurrence @relation(fields: [occurrenceId], references: [id])
+  occurrenceId String     @map("occurrence_id")
+
+  student   Student @relation(fields: [studentId], references: [userId])
+  studentId String  @map("student_id")
+
+  @@id([occurrenceId, studentId])
+}
+
+model OccurrenceAttendees {
+  user   User   @relation(fields: [userId], references: [id])
+  userId String @map("user_id")
+
+  occurrence   Occurrence @relation(fields: [occurrenceId], references: [id])
+  occurrenceId String     @map("occurrence_id")
+
+  @@id([occurrenceId, userId])
+}
+
+model OccurrenceHistory {
+  id           String   @id @default(uuid())
+  editorId     String   @map("editor_id")
+  occurrenceId String   @map("Occurrence_id")
+  createdAt    DateTime @default(now()) @map("created_at")
+  changes      Json
+
+  occurrence Occurrence @relation(fields: [occurrenceId], references: [id], onDelete: Cascade)
+  editor     User       @relation(fields: [editorId], references: [id])
+
+  @@index([editorId])
+  @@index([occurrenceId])
+  @@map("occurrence_histories")
+}
+
+model Student {
+  userId           String @unique @map("user_id")
+  groupId          String @map("group_id")
+  cpf              String @unique
+  responsiblePhone String
+  responsibleEmail String @unique
+
+  group       Group                @relation(fields: [groupId], references: [id])
+  user        User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  occurrences OccurrenceStudents[]
+
+  @@index([userId])
+  @@index([groupId])
+  @@map("students")
+}
+
+model Teacher {
+  userId String @map("user_id")
+
+  user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  occurrences Occurrence[]
+  Group       Group[]
+
+  @@unique([userId])
+  @@index([userId])
+  @@map("teachers")
+}
+
+model Attachment {
+  id           String  @id @default(uuid())
+  title        String
+  url          String
+  occurrenceId String? @map("Occurrence_id")
+
+  occurrence Occurrence? @relation(fields: [occurrenceId], references: [id], onDelete: Cascade)
+
+  @@index([occurrenceId])
+  @@map("attachments")
+}
